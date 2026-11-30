@@ -329,13 +329,8 @@
   // ---- helpers ----
   var orgVars = {};
 
-  function maskSecret(val) {
-    if (!val || val.length < 6) return '(not set)';
-    return val.substring(0, 4) + '…' + val.slice(-3);
-  }
-
   function badge(text, cls) {
-    return '<span class="badge badge-' + cls + '">' + text + '</span>';
+    return '<span class="badge badge-' + escapeHtml(cls) + '">' + escapeHtml(text) + '</span>';
   }
 
   function setVal(id, val) {
@@ -459,21 +454,21 @@
         var parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
         if (parsed.ok) {
           result.className = 'ok';
-          result.innerHTML = '&#10003; ' + (parsed.message || 'Connected');
+          result.textContent = '\u2713 ' + (parsed.message || 'Connected');
         } else {
           result.className = 'err';
-          result.innerHTML = '&#10007; ' + (parsed.message || 'Connection failed');
+          result.textContent = '\u2717 ' + (parsed.message || 'Connection failed');
         }
       } catch (e) {
         result.className = raw && raw.indexOf('"ok":true') !== -1 ? 'ok' : 'err';
-        result.innerHTML = raw || 'Unexpected response';
+        result.textContent = raw || 'Unexpected response';
       }
     }).catch(function(err) {
       btn.disabled = false;
       spinner.style.display = 'none';
       label.textContent = 'Test Connection';
       result.className = 'err';
-      result.innerHTML = '&#10007; ' + (err && err.message ? err.message : 'Request failed');
+      result.textContent = '\u2717 ' + (err && err.message ? err.message : 'Request failed');
     });
   });
 
@@ -539,11 +534,11 @@
         var rows = '';
         records.forEach(function(rec) {
           rows += '<tr>' +
-            '<td style="font-family:monospace;font-size:11px;">' + (rec.PayMe_Sale_ID || '–') + '</td>' +
+            '<td style="font-family:monospace;font-size:11px;">' + escapeHtml(rec.PayMe_Sale_ID || '–') + '</td>' +
             '<td>' + fmtAmount(rec.Amount) + '</td>' +
             '<td>' + statusBadge(rec.Status) + '</td>' +
-            '<td>' + fmtDate(rec.Transaction_Date || rec.Created_Time) + '</td>' +
-            '<td>' + (rec.Transaction_Deal && rec.Transaction_Deal.name ? rec.Transaction_Deal.name : '–') + '</td>' +
+            '<td>' + escapeHtml(fmtDate(rec.Transaction_Date || rec.Created_Time)) + '</td>' +
+            '<td>' + escapeHtml(rec.Transaction_Deal && rec.Transaction_Deal.name ? rec.Transaction_Deal.name : (rec.Transaction_Deal || '–')) + '</td>' +
           '</tr>';
         });
         tbody.innerHTML = rows;
