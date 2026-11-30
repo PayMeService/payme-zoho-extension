@@ -1,0 +1,191 @@
+string payme.payme_callback(map crmAPIRequest)
+{
+/*
+ * REST API function: PayMe's sale_callback_url / sub_callback_url (the org variable
+ * payme__payme_callback_url holds this function's REST URL with its zapikey).
+ *
+ * The body is only a hint about WHICH sale changed. The status is always re-read from PayMe
+ * (get-sales / get-subscriptions) with the seller's MPL key taken from this org's own record,
+ * never from the body. A seller key can only read that seller's sales, so a forged callback
+ * can't change a record to a status PayMe doesn't report.
+ *
+ * buyer_key (the saved-card token) only exists in the callback. It is stored on the Contact only
+ * when PayMe confirms the sale is completed for this org's seller.
+ */
+req = crmAPIRequest.toMap();
+params = Map();
+query = ifnull(req.get("params"),Map());
+for each  k in query.keys()
+{
+	params.put(k,query.get(k));
+}
+bodyStr = ifnull(req.get("body"),"").toString().trim();
+if(bodyStr.startsWith("{"))
+{
+	bodyMap = bodyStr.toMap();
+	for each  k in bodyMap.keys()
+	{
+		params.put(k,bodyMap.get(k));
+	}
+}
+else if(bodyStr != "")
+{
+	for each  pair in bodyStr.toList("&")
+	{
+		idx = pair.indexOf("=");
+		if(idx > 0)
+		{
+			params.put(zoho.encryption.urlDecode(pair.subString(0,idx)),zoho.encryption.urlDecode(pair.subString(idx + 1,pair.length())));
+		}
+	}
+}
+env = ifnull(zoho.crm.getOrgVariable("payme__payme_env"),"sandbox");
+baseUrl = if(env == "live","https://live.payme.io/api","https://sandbox.payme.io/api");
+statusMap = {"completed":"paid","refunded":"refunded","partial-refund":"partially_refunded","failed":"failed","canceled":"failed","voided":"failed","chargeback":"chargeback","partial-chargeback":"chargeback","authorized":"authorized"};
+subStatusMap = {"1":"initial","2":"active","3":"paused","4":"failed","5":"cancelled","6":"completed","76":"failed"};
+saleId = ifnull(params.get("payme_sale_id"),"").toString();
+subId = ifnull(params.get("sub_payme_id"),"").toString();
+// ---------- subscription events ----------
+if(subId != "" && saleId == "")
+{
+	subs = zoho.crm.searchRecords("payme__PayMe_Subscriptions","(payme__Sub_PayMe_ID:equals:" + subId + ")");
+	if(subs.size() == 0)
+	{
+		return "{\"status\":\"ignored\",\"reason\":\"unknown subscription\"}";
+	}
+	sub = subs.get(0);
+	// "Deals/123" or "Invoices/123": the record the subscription was created from decides the seller
+	link = ifnull(sub.get("payme__Subscription_Deal"),"").toString();
+	sellerId = "";
+	if(link.contains("/"))
+	{
+		src = zoho.crm.getRecordById(link.getPrefix("/"),link.getSuffix("/").toLong());
+		if(src != null)
+		{
+			sellerId = ifnull(src.get("payme__PayMe_Seller_ID"),"");
+			if(sellerId == "" && src.get("Account_Name") != null)
+			{
+				sellerId = ifnull(zoho.crm.getRecordById("Accounts",src.get("Account_Name").get("id")).get("payme__PayMe_Seller_ID"),"");
+			}
+		}
+	}
+	if(sellerId == "")
+	{
+		return "{\"status\":\"ignored\",\"reason\":\"no seller\"}";
+	}
+	q = Map();
+	q.put("seller_payme_id",sellerId);
+	q.put("sub_payme_id",subId);
+	resp = invokeurl
+	[
+		url :baseUrl + "/get-subscriptions"
+		type :POST
+		parameters:q.toString()
+		headers:{"Content-Type":"application/json"}
+	];
+	for each  s in ifnull(resp.get("items"),List())
+	{
+		if(s.get("sub_payme_id") == subId)
+		{
+			upd = Map();
+			upd.put("payme__Status",ifnull(subStatusMap.get(ifnull(s.get("sub_status"),"").toString()),"initial"));
+			nextDate = ifnull(s.get("sub_next_date"),"").toString();
+			if(nextDate.length() >= 10)
+			{
+				upd.put("payme__Next_Payment_Date",nextDate.subString(0,10));
+			}
+			zoho.crm.updateRecord("payme__PayMe_Subscriptions",sub.get("id"),upd);
+		}
+	}
+	return "{\"status\":\"ok\"}";
+}
+if(saleId == "")
+{
+	return "{\"status\":\"ignored\",\"reason\":\"no sale id\"}";
+}
+// ---------- sale events (payment links, saved-card charges, subscription iterations) ----------
+module = "Deals";
+found = zoho.crm.searchRecords("Deals","(payme__PayMe_Sale_ID:equals:" + saleId + ")");
+if(found.size() == 0)
+{
+	module = "Invoices";
+	found = zoho.crm.searchRecords("Invoices","(payme__PayMe_Sale_ID:equals:" + saleId + ")");
+}
+if(found.size() == 0)
+{
+	info "PayMe callback for an unknown sale " + saleId;
+	return "{\"status\":\"ignored\",\"reason\":\"unknown sale\"}";
+}
+rec = found.get(0);
+sellerId = ifnull(rec.get("payme__PayMe_Seller_ID"),"");
+if(sellerId == "" && rec.get("Account_Name") != null)
+{
+	sellerId = ifnull(zoho.crm.getRecordById("Accounts",rec.get("Account_Name").get("id")).get("payme__PayMe_Seller_ID"),"");
+}
+if(sellerId == "")
+{
+	return "{\"status\":\"ignored\",\"reason\":\"no seller\"}";
+}
+q = Map();
+q.put("seller_payme_id",sellerId);
+q.put("sale_payme_id",saleId);
+resp = invokeurl
+[
+	url :baseUrl + "/get-sales"
+	type :POST
+	parameters:q.toString()
+	headers:{"Content-Type":"application/json"}
+];
+sale = null;
+for each  s in ifnull(resp.get("items"),List())
+{
+	if(s.get("sale_payme_id") == saleId)
+	{
+		sale = s;
+	}
+}
+if(sale == null)
+{
+	info "PayMe sale " + saleId + " not found for its seller: " + resp;
+	return "{\"status\":\"ignored\",\"reason\":\"sale not confirmed\"}";
+}
+saleStatus = ifnull(sale.get("sale_status"),"").toString();
+crmStatus = ifnull(statusMap.get(saleStatus),"initial");
+upd = Map();
+upd.put("payme__PayMe_Status",crmStatus);
+tranId = ifnull(params.get("payme_transaction_id"),"").toString();
+if(tranId != "")
+{
+	upd.put("payme__PayMe_Transaction_ID",tranId);
+}
+zoho.crm.updateRecord(module,rec.get("id"),upd);
+// Saved card for "Charge Saved Card": only for a sale PayMe confirms as completed
+buyerKey = ifnull(params.get("buyer_key"),"").toString();
+contact = rec.get("Contact_Name");
+if(buyerKey != "" && saleStatus == "completed" && contact != null)
+{
+	bk = Map();
+	bk.put("payme__PayMe_Buyer_Key",buyerKey);
+	zoho.crm.updateRecord("Contacts",contact.get("id"),bk);
+}
+// Ledger row, one per sale
+txns = zoho.crm.searchRecords("payme__PayMe_Transactions","(payme__PayMe_Sale_ID:equals:" + saleId + ")");
+if(txns.size() > 0)
+{
+	updTxn = Map();
+	updTxn.put("payme__Status",crmStatus);
+	zoho.crm.updateRecord("payme__PayMe_Transactions",txns.get(0).get("id"),updTxn);
+}
+else
+{
+	txn = Map();
+	txn.put("Name","TXN-" + saleId.right(8));
+	txn.put("payme__PayMe_Sale_ID",saleId);
+	txn.put("payme__Amount",ifnull(sale.get("sale_price"),0).toDecimal() / 100);
+	txn.put("payme__Status",crmStatus);
+	txn.put("payme__Transaction_Date",zoho.currentdate.toString("yyyy-MM-dd"));
+	txn.put("payme__Transaction_Deal",module + "/" + rec.get("id"));
+	zoho.crm.createRecord("payme__PayMe_Transactions",txn);
+}
+return "{\"status\":\"ok\"}";
+}

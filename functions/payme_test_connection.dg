@@ -1,0 +1,82 @@
+string payme.payme_test_connection()
+{
+/*
+ * Settings widget → "Test Connection". Checks that PayMe accepts this org's credentials (the partner
+ * key, or each Account's PayMe Seller ID) and that the webhook is set up. Returns JSON for the widget.
+ */
+env = ifnull(zoho.crm.getOrgVariable("payme__payme_env"),"sandbox");
+baseUrl = if(env == "live","https://live.payme.io/api","https://sandbox.payme.io/api");
+result = Map();
+result.put("env",env);
+callbackUrl = ifnull(zoho.crm.getOrgVariable("payme__payme_callback_url"),"");
+partnerKey = ifnull(zoho.crm.getOrgVariable("payme__payme_partner_key"),"");
+checks = List();
+if(partnerKey != "")
+{
+	checks.add({"payme_client_key":partnerKey});
+}
+else
+{
+	sellerIds = List();
+	// Every Account with a PayMe Seller ID (MPL keys don't all start with "MPL"); up to 2,000 Accounts
+	accounts = List();
+	for each  page in {1,2,3,4,5,6,7,8,9,10}
+	{
+		batch = zoho.crm.getRecords("Accounts",page,200);
+		accounts.addAll(batch);
+		if(batch.size() < 200)
+		{
+			break;
+		}
+	}
+	for each  acc in accounts
+	{
+		sid = ifnull(acc.get("payme__PayMe_Seller_ID"),"").trim();
+		if(sid != "" && !sellerIds.contains(sid))
+		{
+			sellerIds.add(sid);
+			checks.add({"seller_payme_id":sid});
+		}
+	}
+}
+if(checks.size() == 0)
+{
+	result.put("ok",false);
+	result.put("message","No credentials yet: add a PayMe Seller ID (the seller's MPL key from PayMe) on an Account.");
+	return result.toString();
+}
+valid = List();
+invalid = List();
+for each  q in checks
+{
+	resp = invokeurl
+	[
+		url :baseUrl + "/get-sellers"
+		type :POST
+		parameters:q.toString()
+		headers:{"Content-Type":"application/json"}
+	];
+	label = ifnull(q.get("seller_payme_id"),"partner key");
+	if(resp.get("status_code") == 0)
+	{
+		valid.add(label);
+	}
+	else
+	{
+		invalid.add(label + ": " + ifnull(resp.get("status_error_details"),"rejected"));
+	}
+}
+result.put("ok",invalid.size() == 0);
+result.put("sellers",valid);
+message = "PayMe " + env + ": " + valid.size() + " valid, " + invalid.size() + " rejected.";
+if(invalid.size() > 0)
+{
+	message = message + " Rejected: " + invalid.toString(", ") + ".";
+}
+if(callbackUrl == "")
+{
+	message = message + " The webhook (payme__payme_callback_url) is not set: statuses update only at the daily reconciliation.";
+}
+result.put("message",message);
+return result.toString();
+}

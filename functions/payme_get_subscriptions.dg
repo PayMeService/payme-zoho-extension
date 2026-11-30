@@ -1,0 +1,95 @@
+string payme.payme_get_subscriptions(int dealId)
+{
+/*
+ * Syncs PayMe subscriptions (status, next charge) into the PayMe Subscriptions module. dealId is kept
+ * for the call signature and is unused.
+ *
+ * Credentials: the partner key (payme__payme_partner_key) when this org is a PayMe platform partner,
+ * otherwise each Account's PayMe Seller ID (MPL key).
+ */
+env = ifnull(zoho.crm.getOrgVariable("payme__payme_env"),"sandbox");
+baseUrl = if(env == "live","https://live.payme.io/api","https://sandbox.payme.io/api");
+subStatusMap = {"1":"initial","2":"active","3":"paused","4":"failed","5":"cancelled","6":"completed","76":"failed"};
+auths = List();
+partnerKey = ifnull(zoho.crm.getOrgVariable("payme__payme_partner_key"),"");
+if(partnerKey != "")
+{
+	auths.add({"payme_client_key":partnerKey});
+}
+else
+{
+	sellerIds = List();
+	// Every Account with a PayMe Seller ID (MPL keys don't all start with "MPL"); up to 2,000 Accounts
+	accounts = List();
+	for each  page in {1,2,3,4,5,6,7,8,9,10}
+	{
+		batch = zoho.crm.getRecords("Accounts",page,200);
+		accounts.addAll(batch);
+		if(batch.size() < 200)
+		{
+			break;
+		}
+	}
+	for each  acc in accounts
+	{
+		sid = ifnull(acc.get("payme__PayMe_Seller_ID"),"").trim();
+		if(sid != "" && !sellerIds.contains(sid))
+		{
+			sellerIds.add(sid);
+			auths.add({"seller_payme_id":sid});
+		}
+	}
+}
+if(auths.size() == 0)
+{
+	return "{\"status\":\"error\",\"message\":\"No Account has a PayMe Seller ID yet\"}";
+}
+total = 0;
+created = 0;
+updated = 0;
+for each  auth in auths
+{
+	q = Map();
+	q.putAll(auth);
+	q.put("page",1);
+	q.put("page_size",100);
+	resp = invokeurl
+	[
+		url :baseUrl + "/get-subscriptions"
+		type :POST
+		parameters:q.toString()
+		headers:{"Content-Type":"application/json"}
+	];
+	if(resp.get("status_code") != 0)
+	{
+		return "{\"status\":\"error\",\"message\":\"" + ifnull(resp.get("status_error_details"),"request failed").toString().replaceAll("\"","'") + "\"}";
+	}
+	for each  s in ifnull(resp.get("items"),List())
+	{
+		total = total + 1;
+		subId = s.get("sub_payme_id");
+		fields = Map();
+		fields.put("payme__Status",ifnull(subStatusMap.get(ifnull(s.get("sub_status"),"").toString()),"initial"));
+		nextDate = ifnull(s.get("sub_next_date"),"").toString();
+		if(nextDate.length() >= 10)
+		{
+			fields.put("payme__Next_Payment_Date",nextDate.subString(0,10));
+		}
+		existing = zoho.crm.searchRecords("payme__PayMe_Subscriptions","(payme__Sub_PayMe_ID:equals:" + subId + ")");
+		if(existing.size() > 0)
+		{
+			zoho.crm.updateRecord("payme__PayMe_Subscriptions",existing.get(0).get("id"),fields);
+			updated = updated + 1;
+		}
+		else
+		{
+			fields.put("Name","SUB-" + subId.right(8));
+			fields.put("payme__Sub_PayMe_ID",subId);
+			fields.put("payme__Amount",ifnull(s.get("sub_price"),0).toDecimal() / 100);
+			zoho.crm.createRecord("payme__PayMe_Subscriptions",fields);
+			created = created + 1;
+		}
+	}
+}
+return "{\"status\":\"ok\",\"total\":" + total + ",\"new_records\":" + created + ",\"updated\":" + updated + "}";
+}

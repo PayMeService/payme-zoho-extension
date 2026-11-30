@@ -1,0 +1,104 @@
+string payme.payme_get_sellers()
+{
+/*
+ * Syncs the KYC status of this org's PayMe sellers into the PayMe Sellers module and the matching
+ * Accounts (matched by PayMe Seller ID). Sellers register and complete KYC directly with PayMe:
+ * no identity or bank data passes through Zoho.
+ *
+ * Credentials: the partner key (payme__payme_partner_key) lists every seller of this org's PayMe
+ * platform; otherwise each Account's PayMe Seller ID reads only itself.
+ */
+env = ifnull(zoho.crm.getOrgVariable("payme__payme_env"),"sandbox");
+baseUrl = if(env == "live","https://live.payme.io/api","https://sandbox.payme.io/api");
+auths = List();
+partnerKey = ifnull(zoho.crm.getOrgVariable("payme__payme_partner_key"),"");
+if(partnerKey != "")
+{
+	auths.add({"payme_client_key":partnerKey});
+}
+else
+{
+	sellerIds = List();
+	// Every Account with a PayMe Seller ID (MPL keys don't all start with "MPL"); up to 2,000 Accounts
+	accounts = List();
+	for each  page in {1,2,3,4,5,6,7,8,9,10}
+	{
+		batch = zoho.crm.getRecords("Accounts",page,200);
+		accounts.addAll(batch);
+		if(batch.size() < 200)
+		{
+			break;
+		}
+	}
+	for each  acc in accounts
+	{
+		sid = ifnull(acc.get("payme__PayMe_Seller_ID"),"").trim();
+		if(sid != "" && !sellerIds.contains(sid))
+		{
+			sellerIds.add(sid);
+			auths.add({"seller_payme_id":sid});
+		}
+	}
+}
+if(auths.size() == 0)
+{
+	return "{\"status\":\"error\",\"message\":\"No Account has a PayMe Seller ID yet\"}";
+}
+total = 0;
+created = 0;
+updated = 0;
+for each  auth in auths
+{
+	q = Map();
+	q.putAll(auth);
+	q.put("page_size",500);
+	resp = invokeurl
+	[
+		url :baseUrl + "/get-sellers"
+		type :POST
+		parameters:q.toString()
+		headers:{"Content-Type":"application/json"}
+	];
+	if(resp.get("status_code") != 0)
+	{
+		return "{\"status\":\"error\",\"message\":\"" + ifnull(resp.get("status_error_details"),"request failed").toString().replaceAll("\"","'") + "\"}";
+	}
+	for each  s in ifnull(resp.get("items"),List())
+	{
+		total = total + 1;
+		mpl = s.get("seller_payme_id");
+		kyc = if(s.get("seller_approved") == true,"approved",if(s.get("seller_active") == false,"rejected","pending"));
+		// get-sellers groups the seller's fields (seller_business_details / seller_personal_details)
+		name = mpl;
+		business = s.get("seller_business_details");
+		if(business != null && ifnull(business.get("seller_merchant_name"),"") != "")
+		{
+			name = business.get("seller_merchant_name");
+		}
+		recs = zoho.crm.searchRecords("payme__PayMe_Sellers","(payme__PayMe_Seller_ID:equals:" + mpl + ")");
+		if(recs.size() > 0)
+		{
+			u = Map();
+			u.put("payme__KYC_Status",kyc);
+			zoho.crm.updateRecord("payme__PayMe_Sellers",recs.get(0).get("id"),u);
+			updated = updated + 1;
+		}
+		else
+		{
+			n = Map();
+			n.put("Name",name);
+			n.put("payme__PayMe_Seller_ID",mpl);
+			n.put("payme__KYC_Status",kyc);
+			zoho.crm.createRecord("payme__PayMe_Sellers",n);
+			created = created + 1;
+		}
+		for each  a in zoho.crm.searchRecords("Accounts","(payme__PayMe_Seller_ID:equals:" + mpl + ")")
+		{
+			ua = Map();
+			ua.put("payme__PayMe_KYC_Status",kyc);
+			zoho.crm.updateRecord("Accounts",a.get("id"),ua);
+		}
+	}
+}
+return "{\"status\":\"ok\",\"total\":" + total + ",\"created\":" + created + ",\"updated\":" + updated + "}";
+}

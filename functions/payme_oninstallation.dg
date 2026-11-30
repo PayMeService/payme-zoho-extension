@@ -1,0 +1,10 @@
+string payme.payme_oninstallation()
+{
+/*
+ * Runs on install/upgrade. Nothing is seeded: the admin sets payme__payme_env (and, for a PayMe platform
+ * partner, payme__payme_partner_key) in the extension settings, then sets up the webhook
+ * (payme__payme_callback_url) and adds each seller's PayMe Seller ID (MPL key) on its Account.
+ */
+info "PayMe extension installed/updated by " + zoho.loginuserid;
+return "";
+}

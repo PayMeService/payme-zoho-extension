@@ -1,0 +1,95 @@
+void payme.payme_reconciliation()
+{
+/*
+ * Scheduled daily (02:00). A safety net for missed callbacks and for refunds/chargebacks made outside
+ * CRM: pages through the last 30 days of PayMe sales and corrects any Deal/Invoice whose PayMe Status
+ * differs.
+ *
+ * Credentials: the partner key (payme__payme_partner_key) when this org is a PayMe platform partner,
+ * otherwise each Account's PayMe Seller ID (MPL key): a seller key reads only its own sales.
+ */
+env = ifnull(zoho.crm.getOrgVariable("payme__payme_env"),"sandbox");
+baseUrl = if(env == "live","https://live.payme.io/api","https://sandbox.payme.io/api");
+statusMap = {"completed":"paid","refunded":"refunded","partial-refund":"partially_refunded","failed":"failed","canceled":"failed","voided":"failed","chargeback":"chargeback","partial-chargeback":"chargeback","authorized":"authorized"};
+auths = List();
+partnerKey = ifnull(zoho.crm.getOrgVariable("payme__payme_partner_key"),"");
+if(partnerKey != "")
+{
+	auths.add({"payme_client_key":partnerKey});
+}
+else
+{
+	sellerIds = List();
+	// Every Account with a PayMe Seller ID (MPL keys don't all start with "MPL"); up to 2,000 Accounts
+	accounts = List();
+	for each  page in {1,2,3,4,5,6,7,8,9,10}
+	{
+		batch = zoho.crm.getRecords("Accounts",page,200);
+		accounts.addAll(batch);
+		if(batch.size() < 200)
+		{
+			break;
+		}
+	}
+	for each  acc in accounts
+	{
+		sid = ifnull(acc.get("payme__PayMe_Seller_ID"),"").trim();
+		if(sid != "" && !sellerIds.contains(sid))
+		{
+			sellerIds.add(sid);
+			auths.add({"seller_payme_id":sid});
+		}
+	}
+}
+since = zoho.currenttime.subDay(30).toString("yyyy-MM-dd HH:mm:ss");
+checked = 0;
+updated = 0;
+for each  auth in auths
+{
+	for each  page in {1,2,3,4,5}
+	{
+		q = Map();
+		q.putAll(auth);
+		q.put("page",page);
+		q.put("page_size",200);
+		q.put("sale_created_min",since);
+		resp = invokeurl
+		[
+			url :baseUrl + "/get-sales"
+			type :POST
+			parameters:q.toString()
+			headers:{"Content-Type":"application/json"}
+		];
+		if(resp.get("status_code") != 0)
+		{
+			info "PayMe reconciliation: page " + page + " failed: " + ifnull(resp.get("status_error_details"),resp);
+			break;
+		}
+		items = ifnull(resp.get("items"),List());
+		for each  s in items
+		{
+			checked = checked + 1;
+			saleId = s.get("sale_payme_id");
+			crmStatus = ifnull(statusMap.get(ifnull(s.get("sale_status"),"").toString()),"initial");
+			for each  module in {"Deals","Invoices"}
+			{
+				for each  rec in zoho.crm.searchRecords(module,"(payme__PayMe_Sale_ID:equals:" + saleId + ")")
+				{
+					if(ifnull(rec.get("payme__PayMe_Status"),"") != crmStatus)
+					{
+						upd = Map();
+						upd.put("payme__PayMe_Status",crmStatus);
+						zoho.crm.updateRecord(module,rec.get("id"),upd);
+						updated = updated + 1;
+					}
+				}
+			}
+		}
+		if(items.size() < 200)
+		{
+			break;
+		}
+	}
+}
+info "PayMe reconciliation: " + auths.size() + " credential(s), checked " + checked + " sales, corrected " + updated + " records";
+}

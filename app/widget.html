@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<!--
+  PayMe extension settings widget.
+  Tab 1 — Configuration: org variable status, webhook setup guide, Test Connection.
+  Tab 2 — Recent Transactions: calls payme_get_transactions and renders a table.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PayMe Settings</title>
+  <script src="https://live.zwidgets.com/js-sdk/1.2/ZohoEmbededAppSDK.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      font-size: 14px;
+      color: #1a1a2e;
+      background: #f8f9fc;
+      padding: 24px;
+      min-height: 100vh;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #e2e5f0;
+    }
+
+    .header-logo {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, #1a73e8, #0f56b3);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      color: white; font-weight: 700; font-size: 16px; flex-shrink: 0;
+    }
+
+    .header h1 { font-size: 18px; font-weight: 600; color: #1a1a2e; }
+    .header p  { font-size: 12px; color: #6b7280; margin-top: 2px; }
+
+    /* --- tabs --- */
+    .tabs {
+      display: flex;
+      gap: 0;
+      margin-bottom: 18px;
+      border-bottom: 2px solid #e2e5f0;
+    }
+    .tab-btn {
+      padding: 8px 20px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #6b7280;
+      background: none;
+      border: none;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -2px;
+      cursor: pointer;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .tab-btn.active { color: #1a73e8; border-bottom-color: #1a73e8; }
+    .tab-btn:hover  { color: #1a73e8; }
+
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    /* --- cards --- */
+    .card {
+      background: white;
+      border: 1px solid #e2e5f0;
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .card-title {
+      font-size: 13px; font-weight: 600; color: #374151;
+      text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 14px;
+    }
+
+    /* --- config rows --- */
+    .config-row {
+      display: flex; align-items: center;
+      padding: 8px 0; border-bottom: 1px solid #f3f4f6;
+    }
+    .config-row:last-child { border-bottom: none; }
+    .config-label { width: 180px; flex-shrink: 0; font-size: 13px; color: #6b7280; }
+    .config-value {
+      flex: 1; font-size: 13px; color: #111827;
+      font-family: "SF Mono","Fira Code","Consolas",monospace;
+      background: #f9fafb; padding: 4px 8px; border-radius: 4px;
+      border: 1px solid #e5e7eb; min-height: 28px;
+      display: flex; align-items: center;
+    }
+
+    /* --- badges --- */
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 12px;
+      font-size: 11px; font-weight: 600; text-transform: uppercase;
+    }
+    .badge-sandbox  { background: #fef3c7; color: #92400e; }
+    .badge-live     { background: #dcfce7; color: #166534; }
+    .badge-set      { background: #dbeafe; color: #1e40af; }
+    .badge-missing  { background: #fee2e2; color: #991b1b; }
+    .badge-paid     { background: #dcfce7; color: #166534; }
+    .badge-initial  { background: #fef9c3; color: #854d0e; }
+    .badge-failed   { background: #fee2e2; color: #991b1b; }
+    .badge-refunded { background: #f3f4f6; color: #374151; }
+
+
+    .mpl-key {
+      font-family: "SF Mono","Fira Code","Consolas",monospace;
+      font-size: 13px; font-weight: 700;
+      background: #d1fae5; padding: 2px 6px; border-radius: 4px;
+      display: inline-block; margin: 4px 0;
+    }
+
+    /* --- test button --- */
+    .test-area { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    #btnTest {
+      background: #1a73e8; color: white; border: none;
+      padding: 9px 20px; border-radius: 6px; font-size: 13px; font-weight: 500;
+      cursor: pointer; transition: background 0.15s;
+      display: flex; align-items: center; gap: 6px; white-space: nowrap;
+    }
+    #btnTest:hover    { background: #1558b0; }
+    #btnTest:disabled { background: #9ca3af; cursor: not-allowed; }
+
+    #result {
+      display: none; align-items: center; gap: 8px;
+      padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: 500;
+    }
+    #result.ok  { display: flex; background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    #result.err { display: flex; background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+
+    .spinner {
+      width: 14px; height: 14px;
+      border: 2px solid rgba(255,255,255,0.4); border-top-color: white;
+      border-radius: 50%; animation: spin 0.7s linear infinite; display: none;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* --- transactions table --- */
+    .txn-toolbar {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    #btnLoadTxns {
+      background: #1a73e8; color: white; border: none;
+      padding: 7px 16px; border-radius: 6px; font-size: 13px; font-weight: 500;
+      cursor: pointer; transition: background 0.15s;
+      display: flex; align-items: center; gap: 6px;
+    }
+    #btnLoadTxns:hover    { background: #1558b0; }
+    #btnLoadTxns:disabled { background: #9ca3af; cursor: not-allowed; }
+
+    .txn-spinner {
+      width: 14px; height: 14px;
+      border: 2px solid rgba(255,255,255,0.4); border-top-color: white;
+      border-radius: 50%; animation: spin 0.7s linear infinite; display: none;
+    }
+
+    #txnMsg { font-size: 13px; color: #6b7280; padding: 20px 0; text-align: center; }
+    #txnMsg.err { color: #991b1b; }
+
+    .txn-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .txn-table th {
+      text-align: left; padding: 8px 10px;
+      background: #f3f4f6; color: #374151;
+      font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    .txn-table td { padding: 8px 10px; border-bottom: 1px solid #f3f4f6; color: #111827; }
+    .txn-table tr:last-child td { border-bottom: none; }
+    .txn-table tr:hover td { background: #fafafa; }
+
+    /* --- help block --- */
+    .help-block {
+      background: #eff6ff; border: 1px solid #bfdbfe;
+      border-radius: 8px; padding: 14px 16px;
+    }
+    .help-block p  { font-size: 13px; color: #1e40af; line-height: 1.6; }
+    .help-block ul { margin: 8px 0 0 16px; }
+    .help-block li { font-size: 12px; color: #374151; margin-bottom: 4px; }
+    .help-block code {
+      background: #dbeafe; padding: 1px 5px; border-radius: 3px;
+      font-family: monospace; font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-logo">P</div>
+  <div>
+    <h1>PayMe Payments</h1>
+    <p>Extension settings &amp; dashboard</p>
+  </div>
+</div>
+
+<!-- Tab bar -->
+<div class="tabs">
+  <button class="tab-btn active" data-tab="settings">Configuration</button>
+  <button class="tab-btn"        data-tab="transactions">Recent Transactions</button>
+</div>
+
+<!-- ===== Tab 1: Configuration ===== -->
+<div id="tab-settings" class="tab-pane active">
+
+  <div class="card">
+    <div class="card-title">Configuration</div>
+    <div class="config-row">
+      <span class="config-label">Environment</span>
+      <span class="config-value" id="val-env">–</span>
+    </div>
+    <div class="config-row">
+      <span class="config-label">Partner key (platforms only)</span>
+      <span class="config-value" id="val-partner">–</span>
+    </div>
+    <div class="config-row">
+      <span class="config-label">Default currency</span>
+      <span class="config-value" id="val-currency">–</span>
+    </div>
+    <div class="config-row">
+      <span class="config-label">Webhook URL</span>
+      <span class="config-value" id="val-url" style="word-break:break-all;font-size:11px;">–</span>
+    </div>
+    <div class="config-row">
+      <span class="config-label">Payment page language</span>
+      <span class="config-value" id="val-language">–</span>
+    </div>
+  </div>
+
+  <!-- Webhook Setup Guide -->
+  <div class="card" id="webhook-guide" style="display:none;">
+    <div class="card-title">How to set up your Webhook URL</div>
+    <p style="font-size:13px;color:#374151;margin-bottom:14px;line-height:1.5;">
+      Your Webhook URL is missing. Follow these steps to get it and save it in the extension config:
+    </p>
+    <ol style="margin:0 0 0 16px;padding:0;">
+      <li style="font-size:13px;color:#374151;margin-bottom:10px;line-height:1.6;">
+        Go to <strong>Settings → Developer Hub → Functions</strong> and open <strong>payme_callback</strong>
+      </li>
+      <li style="font-size:13px;color:#374151;margin-bottom:10px;line-height:1.6;">
+        Click the <strong>REST API</strong> tab → select <strong>API Key</strong> as the auth type → copy the full URL shown
+      </li>
+      <li style="font-size:13px;color:#374151;margin-bottom:10px;line-height:1.6;">
+        Go to <strong>Settings → Extensions → PayMe Payments → Configuration</strong> and paste the URL into the <strong>Webhook URL</strong> field
+      </li>
+    </ol>
+    <div style="margin-top:12px;background:#f3f4f6;border-radius:6px;padding:10px 12px;">
+      <p style="font-size:11px;color:#6b7280;margin:0;">The URL looks like:</p>
+      <code style="font-size:11px;color:#374151;word-break:break-all;">https://www.zohoapis.com/crm/v2/functions/payme__payme_callback/actions/execute?auth_type=apikey&amp;zapikey=YOUR_KEY</code>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Connection Test</div>
+    <div class="test-area">
+      <button id="btnTest">
+        <span class="spinner" id="spinner"></span>
+        <span id="btnLabel">Test Connection</span>
+      </button>
+      <div id="result"></div>
+    </div>
+  </div>
+
+  <div class="help-block">
+    <p>To change the configuration, go to <strong>Settings → Extensions → PayMe Payments → Configuration</strong> and update the org variables:</p>
+    <ul>
+      <li><code>payme__payme_env</code> — <code>sandbox</code> or <code>live</code></li>
+      <li><code>payme__payme_callback_url</code> — the REST URL of the <code>payme_callback</code> function (with its zapikey)</li>
+      <li><code>payme__payme_partner_key</code> — optional, only for PayMe platform partners (lists and reconciles all your sellers at once)</li>
+      <li><code>payme__payme_default_currency</code> — optional, <code>ILS</code> by default</li>
+      <li><code>payme__payme_language</code> — optional, PayMe page language (<code>en</code> / <code>he</code>)</li>
+    </ul>
+    <p>Who gets paid is decided per record: the linked Account's <em>PayMe Seller ID</em> (the seller's MPL key from PayMe).</p>
+    </ul>
+  </div>
+
+</div><!-- /tab-settings -->
+
+<!-- ===== Tab 2: Recent Transactions ===== -->
+<div id="tab-transactions" class="tab-pane">
+
+  <div class="card">
+    <div class="txn-toolbar">
+      <div class="card-title" style="margin-bottom:0">Recent Transactions</div>
+      <button id="btnLoadTxns">
+        <span class="txn-spinner" id="txnSpinner"></span>
+        <span id="btnTxnLabel">Refresh</span>
+      </button>
+    </div>
+
+    <div id="txnMsg">Click Refresh to load transactions.</div>
+    <div id="txnTableWrap" style="display:none;overflow-x:auto;">
+      <table class="txn-table">
+        <thead>
+          <tr>
+            <th>Sale ID</th>
+            <th>Amount (ILS)</th>
+            <th>Status</th>
+            <th>Date</th>
+            <th>Deal</th>
+          </tr>
+        </thead>
+        <tbody id="txnBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div><!-- /tab-transactions -->
+
+
+<script>
+  // ---- tab switching ----
+  document.querySelectorAll('.tab-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var target = btn.getAttribute('data-tab');
+      document.querySelectorAll('.tab-btn').forEach(function(b) { b.classList.remove('active'); });
+      document.querySelectorAll('.tab-pane').forEach(function(p) { p.classList.remove('active'); });
+      btn.classList.add('active');
+      document.getElementById('tab-' + target).classList.add('active');
+    });
+  });
+
+  // ---- helpers ----
+  var orgVars = {};
+
+  function maskSecret(val) {
+    if (!val || val.length < 6) return '(not set)';
+    return val.substring(0, 4) + '…' + val.slice(-3);
+  }
+
+  function badge(text, cls) {
+    return '<span class="badge badge-' + cls + '">' + text + '</span>';
+  }
+
+  function setVal(id, val) {
+    document.getElementById(id).innerHTML = val;
+  }
+
+  function statusBadge(status) {
+    var map = { paid: 'paid', initial: 'initial', failed: 'failed', refunded: 'refunded' };
+    var cls = map[status] || 'initial';
+    return badge(status || '–', cls);
+  }
+
+  function escapeHtml(v) {
+    return String(v).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; });
+  }
+
+  function fmtAmount(val) {
+    var n = parseFloat(val);
+    if (isNaN(n)) return '–';
+    return '&#8362;' + n.toFixed(2);
+  }
+
+  function fmtDate(val) {
+    if (!val) return '–';
+    try { return new Date(val).toLocaleDateString('he-IL'); } catch(e) { return val; }
+  }
+
+
+  // ---- read org vars from URL params (Web Tab dev mode) or ZOHO SDK ----
+  function getUrlParams() {
+    var p = new URLSearchParams(window.location.search);
+    return {
+      'payme__payme_env'              : p.get('env')              || '',
+      'payme__payme_callback_url'     : p.get('callback_url')     || '',
+      'payme__payme_partner_key'      : p.get('partner_key')      || '',
+      'payme__payme_default_currency' : p.get('default_currency') || '',
+      'payme__payme_language'         : p.get('language')         || ''
+    };
+  }
+
+  function applyVars(vars) {
+    orgVars = vars;
+    var env = vars['payme__payme_env'] || '';
+    var envBadge = env === 'live'
+      ? badge('live', 'live')
+      : env === 'sandbox'
+        ? badge('sandbox', 'sandbox')
+        : badge('not set', 'missing');
+    setVal('val-env', envBadge);
+
+    var partnerKey = vars['payme__payme_partner_key'] || '';
+    setVal('val-partner', partnerKey ? badge('set', 'set') : '<span style="color:#6b7280;font-size:12px">not used: each Account\'s PayMe Seller ID</span>');
+
+    setVal('val-currency', escapeHtml(vars['payme__payme_default_currency'] || 'ILS'));
+    setVal('val-language', escapeHtml(vars['payme__payme_language'] || 'en'));
+
+    var url = vars['payme__payme_callback_url'] || '';
+    setVal('val-url', url ? escapeHtml(url.replace(/zapikey=[^&]+/, 'zapikey=…')) : badge('not set', 'missing'));
+    document.getElementById('webhook-guide').style.display = url ? 'none' : 'block';
+
+    // Seller registration happens directly with PayMe (PCI/KYC data never passes through Zoho).
+  }
+
+  var _widgetReady = false;
+  function loadOrgVars() {
+    if (_widgetReady) return;
+    _widgetReady = true;
+
+    // URL params present → use them directly (Web Tab dev mode)
+    var urlVars = getUrlParams();
+    var hasUrlParams = urlVars['payme__payme_env'] || urlVars['payme__payme_callback_url'];
+    if (hasUrlParams) {
+
+      applyVars(urlVars);
+      return;
+    }
+
+    // No URL params → try ZOHO SDK (production extension widget)
+
+    ZOHO.CRM.META.getOrgVariables({
+      configName: ['payme__payme_env', 'payme__payme_callback_url', 'payme__payme_partner_key', 'payme__payme_default_currency', 'payme__payme_language']
+    }).then(function(resp) {
+
+      var vars = {};
+      if (resp && resp.Response && resp.Response.data) {
+        resp.Response.data.forEach(function(item) {
+          vars[item.configName] = item.configValue;
+        });
+      }
+      applyVars(vars);
+    });
+
+  }
+
+  // ---- connection test ----
+  document.getElementById('btnTest').addEventListener('click', function() {
+    var btn     = document.getElementById('btnTest');
+    var spinner = document.getElementById('spinner');
+    var label   = document.getElementById('btnLabel');
+    var result  = document.getElementById('result');
+
+    btn.disabled = true;
+    spinner.style.display = 'block';
+    label.textContent = 'Testing…';
+    result.className = '';
+    result.style.display = 'none';
+
+    ZOHO.CRM.API.executeFunction({
+      function_name: 'payme_test_connection',
+      arguments: {}
+    }).then(function(response) {
+      btn.disabled = false;
+      spinner.style.display = 'none';
+      label.textContent = 'Test Connection';
+
+      var raw = response && response.details && response.details.output
+        ? response.details.output
+        : (response && typeof response === 'string' ? response : JSON.stringify(response));
+
+      try {
+        var parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (parsed.ok) {
+          result.className = 'ok';
+          result.innerHTML = '&#10003; ' + (parsed.message || 'Connected');
+        } else {
+          result.className = 'err';
+          result.innerHTML = '&#10007; ' + (parsed.message || 'Connection failed');
+        }
+      } catch (e) {
+        result.className = raw && raw.indexOf('"ok":true') !== -1 ? 'ok' : 'err';
+        result.innerHTML = raw || 'Unexpected response';
+      }
+    }).catch(function(err) {
+      btn.disabled = false;
+      spinner.style.display = 'none';
+      label.textContent = 'Test Connection';
+      result.className = 'err';
+      result.innerHTML = '&#10007; ' + (err && err.message ? err.message : 'Request failed');
+    });
+  });
+
+  // ---- load transactions ----
+  document.getElementById('btnLoadTxns').addEventListener('click', loadTransactions);
+
+  function loadTransactions() {
+    var btn      = document.getElementById('btnLoadTxns');
+    var spinner  = document.getElementById('txnSpinner');
+    var label    = document.getElementById('btnTxnLabel');
+    var msg      = document.getElementById('txnMsg');
+    var wrap     = document.getElementById('txnTableWrap');
+    var tbody    = document.getElementById('txnBody');
+
+    btn.disabled = true;
+    spinner.style.display = 'block';
+    label.textContent = 'Loading…';
+    msg.className = '';
+    msg.textContent = 'Loading transactions…';
+    msg.style.display = 'block';
+    wrap.style.display = 'none';
+    tbody.innerHTML = '';
+
+    ZOHO.CRM.API.executeFunction({
+      function_name: 'payme_get_transactions',
+      arguments: { dealId: 0 }
+    }).then(function(response) {
+      btn.disabled = false;
+      spinner.style.display = 'none';
+      label.textContent = 'Refresh';
+
+      var raw = response && response.details && response.details.output
+        ? response.details.output
+        : (typeof response === 'string' ? response : JSON.stringify(response));
+
+      var result;
+      try { result = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch(e) { result = {}; }
+
+      if (result.status === 'error') {
+        msg.className = 'err';
+        msg.textContent = 'Could not load transactions: ' + (result.message || '');
+        return;
+      }
+
+      ZOHO.CRM.API.getAllRecords({
+        Entity: 'PayMe_Transactions',
+        sort_by: 'Created_Time',
+        sort_order: 'desc',
+        per_page: 50,
+        page: 1
+      }).then(function(listResp) {
+        btn.disabled = false;
+        var records = listResp && listResp.data ? listResp.data : [];
+
+        if (records.length === 0) {
+          msg.textContent = 'No transactions found.';
+          return;
+        }
+
+        msg.style.display = 'none';
+        wrap.style.display = 'block';
+
+        var rows = '';
+        records.forEach(function(rec) {
+          rows += '<tr>' +
+            '<td style="font-family:monospace;font-size:11px;">' + (rec.PayMe_Sale_ID || '–') + '</td>' +
+            '<td>' + fmtAmount(rec.Amount) + '</td>' +
+            '<td>' + statusBadge(rec.Status) + '</td>' +
+            '<td>' + fmtDate(rec.Transaction_Date || rec.Created_Time) + '</td>' +
+            '<td>' + (rec.Transaction_Deal && rec.Transaction_Deal.name ? rec.Transaction_Deal.name : '–') + '</td>' +
+          '</tr>';
+        });
+        tbody.innerHTML = rows;
+      }).catch(function() {
+        msg.className = 'err';
+        msg.textContent = 'Could not load transactions.';
+      });
+
+    }).catch(function(err) {
+      btn.disabled = false;
+      spinner.style.display = 'none';
+      label.textContent = 'Refresh';
+      msg.className = 'err';
+      msg.textContent = 'Could not load transactions: ' + (err && err.message ? err.message : '');
+    });
+  }
+
+
+  ZOHO.embeddedApp.on('PageLoad', loadOrgVars);
+  ZOHO.embeddedApp.init().then(function() {
+
+    loadOrgVars();
+  });
+  loadOrgVars(); // run immediately for URL-params mode (SDK not needed)
+</script>
+</body>
+</html>

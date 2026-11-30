@@ -1,0 +1,66 @@
+{
+  "extension": {
+    "name": "PayMe תשלומים",
+    "description": "יצירת קישורי תשלום, גביית תשלומים, הצטרפות מוכרים וסנכרון סטטוס ב-Zoho CRM."
+  },
+  "buttons": {
+    "send_payme_link": "שלח קישור תשלום PayMe",
+    "refund_payme": "בצע החזר כספי",
+    "create_subscription": "צור מנוי",
+    "charge_saved_card": "חייב כרטיס שמור"
+  },
+  "fields": {
+    "PayMe_Sale_ID": "מזהה מכירה PayMe",
+    "PayMe_Sale_URL": "קישור תשלום PayMe",
+    "PayMe_Status": "סטטוס PayMe",
+    "PayMe_Transaction_ID": "מזהה עסקה PayMe",
+    "PayMe_Buyer_Key": "מפתח קונה PayMe",
+    "PayMe_Sub_ID": "מזהה מנוי PayMe",
+    "PayMe_Seller_ID": "מזהה מוכר PayMe",
+    "PayMe_KYC_Status": "סטטוס KYC",
+    "PayMe_Onboarding_Link": "קישור הצטרפות",
+    "PayMe_Social_ID": "מספר זהות / ע.מ",
+    "PayMe_Birthdate": "תאריך לידה",
+    "PayMe_Bank_Code": "קוד בנק",
+    "PayMe_Bank_Branch": "קוד סניף",
+    "PayMe_Bank_Account": "מספר חשבון בנק",
+    "PayMe_Inc_Type": "סוג התאגדות",
+    "PayMe_MCC_Code": "קוד MCC"
+  },
+  "picklist": {
+    "PayMe_Status": {
+      "initial": "ממתין לתשלום",
+      "paid": "שולם",
+      "refunded": "הוחזר",
+      "failed": "נכשל"
+    },
+    "PayMe_KYC_Status": {
+      "not_started": "טרם התחיל",
+      "pending": "ממתין לבדיקה",
+      "approved": "מאושר",
+      "rejected": "נדחה"
+    },
+    "Subscription_Status": {
+      "active": "פעיל",
+      "paused": "מושהה",
+      "cancelled": "מבוטל"
+    }
+  },
+  "modules": {
+    "PayMe_Sellers": "מוכרים PayMe",
+    "PayMe_Transactions": "עסקאות PayMe",
+    "PayMe_Subscriptions": "מנויים PayMe"
+  },
+  "widget": {
+    "tab_settings": "הגדרות",
+    "tab_transactions": "עסקאות אחרונות",
+    "txn_sale_id": "מזהה מכירה",
+    "txn_amount": "סכום",
+    "txn_status": "סטטוס",
+    "txn_date": "תאריך",
+    "txn_deal": "עסקה",
+    "txn_loading": "טוען עסקאות…",
+    "txn_empty": "לא נמצאו עסקאות.",
+    "txn_error": "לא ניתן לטעון עסקאות."
+  }
+}

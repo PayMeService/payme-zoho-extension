@@ -1,0 +1,66 @@
+{
+  "extension": {
+    "name": "PayMe Payments",
+    "description": "Create PayMe payment links, charge saved cards, refund, run subscriptions and sync payment status into Zoho CRM."
+  },
+  "buttons": {
+    "send_payme_link": "Send PayMe Payment Link",
+    "refund_payme": "Refund PayMe Payment",
+    "create_subscription": "Create Subscription",
+    "charge_saved_card": "Charge Saved Card"
+  },
+  "fields": {
+    "PayMe_Sale_ID": "PayMe Sale ID",
+    "PayMe_Sale_URL": "PayMe Sale URL",
+    "PayMe_Status": "PayMe Status",
+    "PayMe_Transaction_ID": "PayMe Transaction ID",
+    "PayMe_Buyer_Key": "PayMe Buyer Key",
+    "PayMe_Sub_ID": "PayMe Subscription ID",
+    "PayMe_Seller_ID": "PayMe Seller ID",
+    "PayMe_KYC_Status": "PayMe KYC Status",
+    "PayMe_Onboarding_Link": "PayMe Onboarding Link",
+    "PayMe_Social_ID": "PayMe Social ID",
+    "PayMe_Birthdate": "PayMe Birthdate",
+    "PayMe_Bank_Code": "PayMe Bank Code",
+    "PayMe_Bank_Branch": "PayMe Bank Branch",
+    "PayMe_Bank_Account": "PayMe Bank Account",
+    "PayMe_Inc_Type": "PayMe Inc. Type",
+    "PayMe_MCC_Code": "PayMe MCC Code"
+  },
+  "picklist": {
+    "PayMe_Status": {
+      "initial": "Pending",
+      "paid": "Paid",
+      "refunded": "Refunded",
+      "failed": "Failed"
+    },
+    "PayMe_KYC_Status": {
+      "not_started": "Not Started",
+      "pending": "Pending Review",
+      "approved": "Approved",
+      "rejected": "Rejected"
+    },
+    "Subscription_Status": {
+      "active": "Active",
+      "paused": "Paused",
+      "cancelled": "Cancelled"
+    }
+  },
+  "modules": {
+    "PayMe_Sellers": "PayMe Sellers",
+    "PayMe_Transactions": "PayMe Transactions",
+    "PayMe_Subscriptions": "PayMe Subscriptions"
+  },
+  "widget": {
+    "tab_settings": "Configuration",
+    "tab_transactions": "Recent Transactions",
+    "txn_sale_id": "Sale ID",
+    "txn_amount": "Amount",
+    "txn_status": "Status",
+    "txn_date": "Date",
+    "txn_deal": "Deal",
+    "txn_loading": "Loading transactions…",
+    "txn_empty": "No transactions found.",
+    "txn_error": "Could not load transactions."
+  }
+}
